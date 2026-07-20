@@ -1,0 +1,15 @@
+# Derleme ciktilari
+cmake-build-debug/
+build/
+*.o
+*.obj
+*.exe
+*.out
+
+# IDE / editor
+.idea/
+.vscode/
+
+# Derlenmis ikililer
+sunucu/sunucu
+istemci/istemci
