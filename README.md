@@ -39,3 +39,4 @@ cd ../istemci && cmake -B build && cmake --build build
 - Durum her karede sabit boyutlu bir yapı olarak gönderilir, istemci
   `recv(..., MSG_WAITALL)` ile tamamını okur (TCP framing sorununu çözer).
 - Klavye `termios` ham modu, çizim ANSI kaçış dizileri ile yapılır.
+# c-socket-pong
