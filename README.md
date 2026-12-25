@@ -1,41 +1,99 @@
-# c-socket-pong
+# C Socket Pong
 
-Two-player Pong in the terminal, written in C with plain POSIX sockets. No ncurses or other libraries, just gcc and Linux.
+A two-player Pong game that runs in the Linux terminal. It is written in C and uses POSIX sockets to connect the two players, with no external libraries.
 
-One player runs the server, the other runs the client. The server handles the ball, collisions and score, and sends the game state to the client every frame.
+```
+  PONG      Left (W/S): 0        Right (W/S): 1
+============================================================
+|                                                          |
+|                                                          |
+|                                                          |
+|                                                          |
+|#                                                         |
+|#                                                         |
+|#                                                         |
+|#                                                         |
+|                                                          |
+|                                                          |
+|                                                         #|
+|                                                         #|
+|                                                         #|
+|                                                   O     #|
+|                                                          |
+|                                                          |
+|                                                          |
+|                                                          |
+============================================================
+  Quit: q
+```
 
-## Build
+## Requirements
+
+- Linux
+- GCC
+- CMake 3.15 or newer (optional)
+
+## Getting started
+
+Clone the repository and build both programs:
 
 ```bash
+git clone https://github.com/bertankuzeyli/c-socket-pong.git
+cd c-socket-pong
 gcc server/server.c -o server/server
 gcc client/client.c -o client/client
 ```
 
-There is also a `CMakeLists.txt` in each folder if you prefer CMake.
-
-## Run
-
-Start the server first, then the client in a second terminal:
+Start the server:
 
 ```bash
 ./server/server
+```
+
+Then open a second terminal in the same folder and start the client:
+
+```bash
 ./client/client
 ```
 
-The client connects to `127.0.0.1:5000`. To play from two computers, change `SERVER_IP` in `client/client.c` to the server's address and rebuild.
+The game begins as soon as the client connects.
+
+### Building with CMake
+
+```bash
+cmake -S server -B server/build && cmake --build server/build
+cmake -S client -B client/build && cmake --build client/build
+```
+
+The programs are then at `server/build/server` and `client/build/client`.
 
 ## Controls
 
+The server player has the left paddle and the client player has the right one. Both use the same keys:
+
 | Key | Action |
 | --- | --- |
-| `W` | up |
-| `S` | down |
-| `Q` | quit |
+| `W` | Move up |
+| `S` | Move down |
+| `Q` | Quit |
 
-The server player is on the left, the client player is on the right. There is no score limit, so play until someone quits.
+There is no score limit. The game ends when one of the players quits.
+
+## Playing on two computers
+
+By default the client connects to `127.0.0.1` on port `5000`. To play over a local network, set `SERVER_IP` in `client/client.c` to the IP address of the computer running the server, then build the client again. Port `5000` must be open on the server's firewall.
 
 ## How it works
 
-- The client only sends key presses. Everything else is decided on the server.
-- The game state is a small fixed-size struct. The client reads it with `MSG_WAITALL` so it never draws half a frame.
-- `termios` raw mode is used for the keyboard and ANSI escape codes for drawing.
+The server runs the whole game: ball movement, collisions and score. The client sends its key presses to the server and draws whatever state it gets back.
+
+The state is sent about 33 times per second as a fixed-size struct over TCP. The client waits until the full struct has arrived before drawing, so it never shows a partial update.
+
+Keyboard input is read with `termios` in raw mode, and the screen is drawn with ANSI escape codes.
+
+## Project structure
+
+```
+server/server.c   game logic, left player
+client/client.c   input and drawing, right player
+```
