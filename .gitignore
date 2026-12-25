@@ -1,4 +1,4 @@
-# Derleme ciktilari
+# Build output
 cmake-build-debug/
 build/
 *.o
@@ -10,6 +10,6 @@ build/
 .idea/
 .vscode/
 
-# Derlenmis ikililer
-sunucu/sunucu
-istemci/istemci
+# Compiled binaries
+server/server
+client/client

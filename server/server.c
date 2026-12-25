@@ -1,10 +1,10 @@
-// Pong - Sunucu (Linux / POSIX)
-// Oyun mantigi burada calisir: top fizigi, carpismalar, skor.
-// Sol raketi sunucu oyuncusu (W/S), sag raketi istemci (W/S) oynatir.
-// Her karede tam oyun durumu istemciye gonderilir; iki taraf da oyunu gorur.
+// Pong - Server (Linux / POSIX)
+// The game logic runs here: ball physics, collisions, score.
+// The server player moves the left paddle (W/S), the client moves the right one (W/S).
+// The full game state is sent to the client every frame, so both sides see the game.
 //
-// Derleme:  gcc sunucu.c -o sunucu
-// Calistirma: ./sunucu   (once bunu baslat, sonra istemciyi)
+// Build:  gcc server.c -o server
+// Run:    ./server   (start this first, then the client)
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,11 +27,11 @@
 #define PORT      5000
 #define FRAME_US  30000   // ~33 FPS
 
-// Iki taraf arasinda gonderilen tam oyun durumu.
+// Full game state sent from the server to the client.
 typedef struct {
-    int32_t r1y, r2y;   // raket ust kose y konumlari
-    int32_t bx, by;     // top konumu
-    int32_t s1, s2;     // skorlar
+    int32_t r1y, r2y;   // y positions of the paddle tops
+    int32_t bx, by;     // ball position
+    int32_t s1, s2;     // scores
 } GameState;
 
 static struct termios orig_termios;
@@ -39,8 +39,8 @@ static int term_saved = 0;
 
 static void restore_terminal(void) {
     if (term_saved) tcsetattr(STDIN_FILENO, TCSANOW, &orig_termios);
-    printf("\033[?25h");                 // imleci geri goster
-    printf("\033[%d;1H\n", HEIGHT + 4);  // tahtanin altina in
+    printf("\033[?25h");                 // show the cursor again
+    printf("\033[%d;1H\n", HEIGHT + 4);  // move below the board
     fflush(stdout);
 }
 
@@ -55,13 +55,13 @@ static void enable_raw_mode(void) {
     term_saved = 1;
     atexit(restore_terminal);
     struct termios raw = orig_termios;
-    raw.c_lflag &= ~(ICANON | ECHO);   // satir tamponlama ve echo kapali
-    raw.c_cc[VMIN]  = 0;               // read() bloklamaz
+    raw.c_lflag &= ~(ICANON | ECHO);   // line buffering and echo off
+    raw.c_cc[VMIN]  = 0;               // read() does not block
     raw.c_cc[VTIME] = 0;
     tcsetattr(STDIN_FILENO, TCSANOW, &raw);
 }
 
-// Tum tahtayi bir tampona cizip tek seferde basar (titremeyi onler).
+// Draws the whole board into a buffer and prints it at once (prevents flicker).
 static void render(const GameState *g) {
     char buf[HEIGHT][WIDTH + 1];
     for (int y = 0; y < HEIGHT; y++) {
@@ -81,17 +81,17 @@ static void render(const GameState *g) {
     if (g->by > 0 && g->by < HEIGHT - 1 && g->bx > 0 && g->bx < WIDTH - 1)
         buf[g->by][g->bx] = 'O';
 
-    printf("\033[H");   // imleci sol uste al (temizlemeden ustune yaz)
-    printf("  PONG      Sol (W/S): %-3d      Sag (W/S): %-3d\n", g->s1, g->s2);
+    printf("\033[H");   // move the cursor to the top left (overwrite without clearing)
+    printf("  PONG      Left (W/S): %-3d      Right (W/S): %-3d\n", g->s1, g->s2);
     for (int y = 0; y < HEIGHT; y++) printf("%s\n", buf[y]);
-    printf("  Cikis: q\n");
+    printf("  Quit: q\n");
     fflush(stdout);
 }
 
 int main(void) {
     signal(SIGINT,  on_signal);
     signal(SIGTERM, on_signal);
-    signal(SIGPIPE, SIG_IGN);   // istemci kopunca program cokmesin
+    signal(SIGPIPE, SIG_IGN);   // do not crash when the client disconnects
 
     int listen_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (listen_fd < 0) { perror("socket"); return 1; }
@@ -110,17 +110,17 @@ int main(void) {
     }
     if (listen(listen_fd, 1) < 0) { perror("listen"); return 1; }
 
-    printf("Istemci bekleniyor (port %d)...\n", PORT);
+    printf("Waiting for client (port %d)...\n", PORT);
     fflush(stdout);
 
     int cli = accept(listen_fd, NULL, NULL);
     if (cli < 0) { perror("accept"); return 1; }
 
     setsockopt(cli, IPPROTO_TCP, TCP_NODELAY, &opt, sizeof(opt));
-    fcntl(cli, F_SETFL, O_NONBLOCK);   // istemci tuslarini bloklamadan oku
+    fcntl(cli, F_SETFL, O_NONBLOCK);   // read client keys without blocking
 
     enable_raw_mode();
-    printf("\033[2J\033[?25l");   // ekrani temizle + imleci gizle
+    printf("\033[2J\033[?25l");   // clear the screen + hide the cursor
     srand((unsigned)time(NULL));
 
     GameState g;
@@ -132,7 +132,7 @@ int main(void) {
 
     int running = 1;
     while (running) {
-        // --- Sunucu oyuncusunun klavyesi (sol raket) ---
+        // --- Server player keyboard (left paddle) ---
         char c;
         while (read(STDIN_FILENO, &c, 1) == 1) {
             if (c == 'q' || c == 'Q') { running = 0; break; }
@@ -141,30 +141,30 @@ int main(void) {
         }
         if (!running) break;
 
-        // --- Istemci tuslari (sag raket) ---
+        // --- Client keys (right paddle) ---
         char kb;
         ssize_t n;
         while ((n = recv(cli, &kb, 1, 0)) > 0) {
             if ((kb == 'w' || kb == 'W') && g.r2y > 1)                    g.r2y--;
             else if ((kb == 's' || kb == 'S') && g.r2y < HEIGHT - 1 - RACKET_H) g.r2y++;
         }
-        if (n == 0) break;   // istemci baglantiyi kapatti
+        if (n == 0) break;   // client closed the connection
 
-        // --- Top hareketi ---
+        // --- Ball movement ---
         g.bx += dirX;
         g.by += dirY;
 
-        // Ust/alt duvar
+        // Top/bottom wall
         if (g.by <= 1)          { g.by = 1;          dirY = 1;  }
         if (g.by >= HEIGHT - 2) { g.by = HEIGHT - 2; dirY = -1; }
 
-        // Raket carpismalari (topun yonune gore)
+        // Paddle collisions (based on ball direction)
         if (dirX < 0 && g.bx <= 2 &&
             g.by >= g.r1y && g.by < g.r1y + RACKET_H) dirX = 1;
         if (dirX > 0 && g.bx >= WIDTH - 3 &&
             g.by >= g.r2y && g.by < g.r2y + RACKET_H) dirX = -1;
 
-        // Sayi: top kenardan kacti mi?
+        // Point: did the ball get past an edge?
         if (g.bx <= 1) {
             g.s2++;
             g.bx = WIDTH / 2; g.by = HEIGHT / 2;
@@ -177,7 +177,7 @@ int main(void) {
 
         render(&g);
 
-        if (send(cli, &g, sizeof(g), 0) <= 0) break;   // istemci gitti
+        if (send(cli, &g, sizeof(g), 0) <= 0) break;   // client is gone
         usleep(FRAME_US);
     }
 
@@ -186,4 +186,4 @@ int main(void) {
     return 0;
 }
 
-// Created by Bertan Kuzeyli - Linux surumu
+// Created by Bertan Kuzeyli - Linux version

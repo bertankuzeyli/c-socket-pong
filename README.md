@@ -1,42 +1,41 @@
-# Pong (İstemci-Sunucu, C / Linux)
-
-C dilinde POSIX soketleri ile yazılmış, terminalde çalışan iki oyunculu Pong.
-Sunucu oyun mantığını (top fiziği, çarpışma, skor) yönetir ve her karede tam
-oyun durumunu istemciye gönderir; iki taraf da oyunu görür.
-
-## Derleme
-
-```bash
-cd sunucu && gcc sunucu.c -o sunucu
-cd ../istemci && gcc client.c -o istemci
-```
-
-CMake ile:
-
-```bash
-cd sunucu && cmake -B build && cmake --build build
-cd ../istemci && cmake -B build && cmake --build build
-```
-
-## Çalıştırma
-
-İki ayrı terminalde (önce sunucu):
-
-```bash
-./sunucu/sunucu     # 1. terminal
-./istemci/istemci   # 2. terminal
-```
-
-## Kontroller
-
-- Sunucu tarafı = **sol** raket: `W` / `S`
-- İstemci tarafı = **sağ** raket: `W` / `S`
-- Çıkış: `q`
-
-## Teknik notlar
-
-- Otorite sunucudadır; istemci sadece tuş yollar ve gelen durumu çizer.
-- Durum her karede sabit boyutlu bir yapı olarak gönderilir, istemci
-  `recv(..., MSG_WAITALL)` ile tamamını okur (TCP framing sorununu çözer).
-- Klavye `termios` ham modu, çizim ANSI kaçış dizileri ile yapılır.
 # c-socket-pong
+
+Two-player Pong in the terminal, written in C with plain POSIX sockets. No ncurses or other libraries, just gcc and Linux.
+
+One player runs the server, the other runs the client. The server handles the ball, collisions and score, and sends the game state to the client every frame.
+
+## Build
+
+```bash
+gcc server/server.c -o server/server
+gcc client/client.c -o client/client
+```
+
+There is also a `CMakeLists.txt` in each folder if you prefer CMake.
+
+## Run
+
+Start the server first, then the client in a second terminal:
+
+```bash
+./server/server
+./client/client
+```
+
+The client connects to `127.0.0.1:5000`. To play from two computers, change `SERVER_IP` in `client/client.c` to the server's address and rebuild.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| `W` | up |
+| `S` | down |
+| `Q` | quit |
+
+The server player is on the left, the client player is on the right. There is no score limit, so play until someone quits.
+
+## How it works
+
+- The client only sends key presses. Everything else is decided on the server.
+- The game state is a small fixed-size struct. The client reads it with `MSG_WAITALL` so it never draws half a frame.
+- `termios` raw mode is used for the keyboard and ANSI escape codes for drawing.

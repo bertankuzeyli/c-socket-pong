@@ -1,9 +1,9 @@
-// Pong - Istemci (Linux / POSIX)
-// Klavye girisini sunucuya gonderir; sunucudan gelen tam oyun durumunu cizer.
-// Artik istemci de oyunu gorur (cift yonlu senkronizasyon).
+// Pong - Client (Linux / POSIX)
+// Sends keyboard input to the server and draws the full game state it receives.
+// The client sees the game too (two-way synchronization).
 //
-// Derleme:  gcc client.c -o istemci
-// Calistirma: ./istemci   (once sunucu calisiyor olmali)
+// Build:  gcc client.c -o client
+// Run:    ./client   (the server must already be running)
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -76,9 +76,9 @@ static void render(const GameState *g) {
         buf[g->by][g->bx] = 'O';
 
     printf("\033[H");
-    printf("  PONG      Sol (W/S): %-3d      Sag (W/S): %-3d\n", g->s1, g->s2);
+    printf("  PONG      Left (W/S): %-3d      Right (W/S): %-3d\n", g->s1, g->s2);
     for (int y = 0; y < HEIGHT; y++) printf("%s\n", buf[y]);
-    printf("  Sen sag raketsin (W/S).  Cikis: q\n");
+    printf("  You are the right paddle (W/S).  Quit: q\n");
     fflush(stdout);
 }
 
@@ -95,12 +95,12 @@ int main(void) {
     server_addr.sin_family = AF_INET;
     server_addr.sin_port   = htons(PORT);
     if (inet_pton(AF_INET, SERVER_IP, &server_addr.sin_addr) <= 0) {
-        fprintf(stderr, "Gecersiz IP adresi\n"); return 1;
+        fprintf(stderr, "Invalid IP address\n"); return 1;
     }
 
     if (connect(sock, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
         perror("connect");
-        fprintf(stderr, "Once sunucuyu baslattigindan emin ol.\n");
+        fprintf(stderr, "Make sure the server is running first.\n");
         return 1;
     }
 
@@ -108,11 +108,11 @@ int main(void) {
     setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, &opt, sizeof(opt));
 
     enable_raw_mode();
-    printf("\033[2J\033[?25l");   // ekrani temizle + imleci gizle
+    printf("\033[2J\033[?25l");   // clear the screen + hide the cursor
 
     GameState g;
     while (1) {
-        // Klavye -> sunucuya gonder (bloklamadan oku)
+        // Keyboard -> send to server (non-blocking read)
         char c;
         int quit = 0;
         while (read(STDIN_FILENO, &c, 1) == 1) {
@@ -122,9 +122,9 @@ int main(void) {
         }
         if (quit) break;
 
-        // Tam oyun durumunu al (kareyi bu bekleme ayarlar) ve ciz
+        // Receive the full game state (this wait sets the frame pace) and draw it
         ssize_t r = recv(sock, &g, sizeof(g), MSG_WAITALL);
-        if (r <= 0) break;   // sunucu kapandi
+        if (r <= 0) break;   // server closed the connection
         render(&g);
     }
 
@@ -132,4 +132,4 @@ int main(void) {
     return 0;
 }
 
-// Created by Bertan Kuzeyli - Linux surumu
+// Created by Bertan Kuzeyli - Linux version
